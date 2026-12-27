@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MOPA — Pulse Train Amplification</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #edf2f7; --paper: #fff; --ink: #17263c; --muted: #64748b;
+  --line: #dce5ef; --blue: #176bc2; --orange: #c97b13; --green: #0c876e;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+main { max-width: 1260px; margin: auto; padding: 38px 28px 48px; }
+header { margin-bottom: 25px; }
+.eyebrow { color: var(--blue); font-size: 13px; font-weight: 650; }
+h1 { margin: 7px 0 5px; font-size: clamp(26px, 4vw, 39px); line-height: 1.14; letter-spacing: -.035em; }
+.subtitle { margin: 0; color: var(--muted); }
+.layout { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.panel { background: var(--paper); border: 1px solid var(--line); border-radius: 15px; padding: 22px; box-shadow: 0 3px 12px #24364e08; }
+.controls { display: flex; flex-direction: column; gap: 18px; }
+section + section { border-top: 1px solid var(--line); padding-top: 18px; }
+h2 { margin: 0 0 13px; font-size: 17px; line-height: 1.3; }
+h3 { margin: 0 0 3px; font-size: 16px; }
+.control { margin: 0 0 13px; }
+.control:last-child { margin-bottom: 0; }
+.control label { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 550; }
+output { white-space: nowrap; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--blue); }
+.seed output { color: var(--orange); }
+input[type=range] { width: 100%; margin: 7px 0 0; accent-color: var(--blue); cursor: pointer; }
+.seed input[type=range] { accent-color: var(--orange); }
+.segment { display: flex; gap: 4px; background: #edf2f7; border-radius: 8px; padding: 4px; }
+.segment button { border: 0; background: transparent; padding: 8px 7px; color: var(--muted); flex: 1; border-radius: 6px; cursor: pointer; font: inherit; font-size: 13px; }
+.segment button.active { background: white; color: var(--blue); font-weight: 700; box-shadow: 0 1px 5px #25344d15; }
+.small { font-size: 12px; color: var(--muted); }
+.ramp { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+button.outline { background: white; padding: 8px 12px; border: 1px solid #cbd7e4; border-radius: 8px; color: var(--ink); cursor: pointer; font: inherit; font-size: 13px; font-weight: 550; }
+button.outline:hover { background: #f3f7fc; border-color: var(--blue); }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid #80b5ee; outline-offset: 3px; }
+.reset { width: 100%; }
+.settings { display: grid; gap: 10px; margin-top: 11px; }
+.setting { display: grid; grid-template-columns: 1fr 90px; align-items: center; gap: 8px; font-size: 13px; }
+.setting input { width: 100%; border: 1px solid #cbd7e4; border-radius: 6px; padding: 7px; color: var(--ink); background: white; font: inherit; text-align: right; }
+summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.results { display: grid; gap: 16px; min-width: 0; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.metric { border: 1px solid var(--line); background: var(--paper); border-radius: 12px; padding: 13px; display: flex; flex-direction: column; justify-content: space-between; min-height: 87px; }
+.metric .label { font-size: 11.5px; color: var(--muted); }
+.metric strong { font-size: clamp(16px, 2vw, 24px); font-weight: 700; line-height: 1.2; margin-top: 7px; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+.metric.highlight strong { color: var(--blue); }
+.metric.warning strong { color: var(--orange); }
+.metric.good strong { color: var(--green); }
+.graph-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 7px 16px; align-items: center; color: var(--muted); font-size: 12px; }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+.swatch { width: 22px; height: 3px; border-radius: 4px; display: inline-block; }
+.orange { background: var(--orange); } .blue { background: var(--blue); } .green { background: var(--green); }
+.gray { background: repeating-linear-gradient(to right,#8494a8 0 5px,transparent 5px 9px); }
+.check { display: flex; gap: 7px; align-items: center; font-size: 12px; color: var(--muted); cursor: pointer; }
+.check input { accent-color: var(--blue); }
+.plot { position: relative; width: 100%; margin: 6px 0 0; }
+canvas { display: block; width: 100%; height: 290px; }
+#gainCanvas { height: 205px; }
+.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; }
+.stat { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; border-bottom: 1px solid var(--line); padding-bottom: 7px; }
+.stat span { color: var(--muted); }
+.stat strong { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+footer { margin-top: 21px; font-size: 12px; color: var(--muted); }
+footer p { margin: 6px 0; }
+.tooltip { position: absolute; z-index: 1; pointer-events: none; background: #17263cf2; color: white; border-radius: 7px; padding: 9px 12px; font-size: 12px; min-width: 125px; box-shadow: 0 4px 12px #0002; }
+[hidden] { display: none !important; }
+@media (max-width: 850px) {
+ main { padding: 22px 14px; } .layout { grid-template-columns: 1fr; }
+ .controls { display: grid; grid-template-columns: 1fr 1fr; }
+ .controls section + section { border-top: 0; padding-top: 0; }
+ .controls .medium, .controls .reset { grid-column: 1 / -1; }
+}
+@media (max-width: 520px) {
+ .controls { display: flex; } .panel { padding: 16px; }
+ .metrics { grid-template-columns: 1fr 1fr; } .stats { grid-template-columns: 1fr; }
+ canvas { height: 260px; } #gainCanvas { height: 190px; }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="eyebrow">Large Facilities Master · PLATO / Laser Systems</div>
+  <h1>Pulse train amplification</h1>
+  <p class="subtitle">MOPA · Gain saturation and linear precompensation</p>
+</header>
+<div class="layout">
+  <aside class="panel controls" aria-label="Simulation parameters">
+    <section>
+      <h2>Input train</h2>
+      <div class="control seed">
+        <label for="start">First pulse energy <output id="startVal"></output></label>
+        <input id="start" type="range" min="0.025" max="2" step="0.025" value="0.1">
+      </div>
+      <div class="control seed">
+        <label for="end">Last pulse energy <output id="endVal"></output></label>
+        <input id="end" type="range" min="0.025" max="2" step="0.025" value="0.2">
+      </div>
+      <div class="ramp"><span class="small" id="rampVal"></span><button class="outline" id="flat">Flat input train</button></div>
+      <div class="control" style="margin-top:18px">
+        <label for="count">Number of pulses <output id="countVal"></output></label>
+        <input id="count" type="range" min="1000" max="20000" step="1000" value="10000">
+      </div>
+      <div class="control">
+        <label style="margin-bottom:7px">Repetition rate</label>
+        <div class="segment" id="frequency" role="group" aria-label="Repetition rate">
+          <button data-value="10">10 MHz</button><button data-value="100" class="active">100 MHz</button><button data-value="144">144 MHz</button>
+        </div>
+      </div>
+    </section>
+    <section>
+      <h2>Amplifier</h2>
+      <div class="control">
+        <label for="g0">Initial small-signal gain <output id="g0Val"></output></label>
+        <input id="g0" type="range" min="2" max="50" step="1" value="10">
+      </div>
+      <div class="control">
+        <label style="margin-bottom:7px">Pumping during the train</label>
+        <div class="segment" id="pump" role="group" aria-label="Pumping during the train">
+          <button data-value="on" class="active">On</button><button data-value="off">Off</button>
+        </div>
+      </div>
+      <p class="small" id="pumpNote" style="margin:0"></p>
+    </section>
+    <section class="medium">
+      <details>
+        <summary>Gain medium parameters (default: Nd:YAG)</summary>
+        <div class="settings">
+          <label class="setting">Saturation fluence (J/cm²)<input id="fluence" type="number" min="0.001" max="100" step="0.01" value="0.66"></label>
+          <label class="setting">Amplified beam area (mm²)<input id="area" type="number" min="0.001" max="1000" step="0.1" value="1"></label>
+          <label class="setting">Upper-state lifetime (µs)<input id="tau" type="number" min="0.001" max="1000000" step="10" value="230"></label>
+        </div>
+      </details>
+      <div class="small" id="mediumSummary" style="margin-top:10px"></div>
+    </section>
+    <button class="outline reset" id="reset">Reset</button>
+  </aside>
+
+  <div class="results">
+    <div class="metrics" aria-label="Key results">
+      <div class="metric highlight"><span class="label">First amplified pulse</span><strong id="first">—</strong></div>
+      <div class="metric highlight"><span class="label">Last amplified pulse</span><strong id="last">—</strong></div>
+      <div class="metric"><span class="label">First-to-last energy change</span><strong id="variation">—</strong></div>
+      <div class="metric warning" id="uniformCard"><span class="label">Peak-to-peak nonuniformity</span><strong id="uniformity">—</strong></div>
+    </div>
+
+    <section class="panel" style="border-top:1px solid var(--line);padding-top:22px">
+      <div class="graph-head">
+        <div><h3>Pulse energy</h3><div class="legend"><span><i class="swatch orange"></i>Input train</span><span><i class="swatch blue"></i>Amplified train</span><span id="refLegend" hidden><i class="swatch gray"></i>No gain depletion</span></div></div>
+        <label class="check"><input id="reference" type="checkbox"> No gain depletion</label>
+      </div>
+      <div class="plot">
+        <canvas id="energyCanvas" aria-label="Input and amplified pulse energies versus pulse number" role="img"></canvas>
+        <div id="energyTip" class="tooltip" hidden></div>
+      </div>
+      <div class="small">The dashed blue line indicates the mean amplified pulse energy.</div>
+    </section>
+
+    <section class="panel" style="border-top:1px solid var(--line);padding-top:22px">
+      <div class="graph-head"><h3>Available small-signal gain</h3><div class="legend"><span><i class="swatch green"></i>Before each pulse</span></div></div>
+      <div class="plot"><canvas id="gainCanvas" aria-label="Small-signal gain evolution during the pulse train" role="img"></canvas><div id="gainTip" class="tooltip" hidden></div></div>
+    </section>
+
+    <section class="panel" style="border-top:1px solid var(--line);padding-top:22px">
+      <h2>Pulse train summary</h2>
+      <div class="stats">
+        <div class="stat"><span>Total input energy</span><strong id="totalIn"></strong></div>
+        <div class="stat"><span>Total amplified energy</span><strong id="totalOut"></strong></div>
+        <div class="stat"><span>Initial stored energy</span><strong id="stored0"></strong></div>
+        <div class="stat"><span>Final stored energy</span><strong id="storedFinal"></strong></div>
+        <div class="stat"><span>Small-signal gain before last pulse</span><strong id="finalGain"></strong></div>
+        <div class="stat"><span>Train duration</span><strong id="duration"></strong></div>
+      </div>
+    </section>
+  </div>
+</div>
+<footer>
+  <p>Four-level Frantz–Nodvik model : E<sub>sat</sub> = A F<sub>sat</sub>, G = exp(E<sub>st</sub>/E<sub>sat</sub>). The stored energy is updated after each pulse and then relaxes toward the equilibrium set by the pump.</p>
+  <p>Assumptions: short pulses, single-pass amplification, top-hat beam profile, constant pumping, no ASE or optical losses. Nonuniformity is (E<sub>max</sub> − E<sub>min</sub>)/⟨E⟩.</p>
+</footer>
+</main>
+<script>
+"use strict";
+
+// All energies in the numerical core are expressed in microjoules;
+// time is expressed in microseconds, so frequencies are in MHz.
+function simulate({ start, end, count, freq, g0, pump, sat, tau }) {
+  const initial = sat * Math.log(g0);
+  let stored = initial;
+  const eq = pump === "on" ? initial : 0;
+  const recovery = -Math.expm1(-1 / (freq * tau));
+  const input = new Float64Array(count);
+  const output = new Float64Array(count);
+  const gain = new Float64Array(count);
+  let sumIn = 0, sumOut = 0, min = Infinity, max = 0;
+  for (let n = 0; n < count; n++) {
+    // Linear ramp between the energies of the first and last pulses.
+    const e = start + (end - start) * n / (count - 1);
+    const gamma = stored / sat;
+    const G = Math.exp(gamma);
+    // Frantz-Nodvik, written as extracted energy to avoid cancellation
+    // for very weak input pulses:
+    // E_ext = E_sat * log(1 + (G-1)*(1-exp(-E_in/E_sat))).
+    const extracted = sat * Math.log1p(
+      Math.expm1(gamma) * (-Math.expm1(-e / sat))
+    );
+    const out = e + extracted;
+    input[n] = e; output[n] = out; gain[n] = G;
+    sumIn += e; sumOut += out;
+    min = Math.min(min, out); max = Math.max(max, out);
+    // Stimulated emission depletes the energy reservoir.
+    stored = Math.max(0, stored - extracted);
+    // Spontaneous relaxation and pumping between successive pulses.
+    if (n < count - 1) stored += (eq - stored) * recovery;
+  }
+  return { input, output, gain, sumIn, sumOut, min, max,
+    mean: sumOut / count, initial, stored, finalGain: gain[count - 1] };
+}
+
+const $ = id => document.getElementById(id);
+const defaults = { start: 0.1, end: 0.2, count: 10000, freq: 100,
+  g0: 10, pump: "on", fluence: 0.66, area: 1, tau: 230, reference: false };
+let frequency = defaults.freq, pump = defaults.pump;
+let result, params;
+const fmt = (n, digits = 2) => n.toLocaleString("en-GB",
+  { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const signed = (n, digits = 2) => (n > 0 ? "+" : "") + fmt(n, digits);
+const colors = { blue: "#176bc2", orange: "#c97b13", green: "#0c876e",
+  muted: "#64748b", grid: "#e1e8f0", axis: "#9bacbf", reference: "#8494a8" };
+
+function positiveNumber(id, fallback) {
+  const element = $(id), v = Number(element.value);
+  return element.value !== "" && Number.isFinite(v) &&
+    v >= Number(element.min) && v <= Number(element.max) ? v : fallback;
+}
+function readParams() {
+  const fluence = positiveNumber("fluence", defaults.fluence);
+  const area = positiveNumber("area", defaults.area);
+  return { start: Number($("start").value), end: Number($("end").value),
+    count: Number($("count").value), g0: Number($("g0").value),
+    freq: frequency, pump, fluence, area,
+    tau: positiveNumber("tau", defaults.tau),
+    sat: fluence * area * 10000, // J/cm² * mm² => microjoules
+    reference: $("reference").checked };
+}
+function setText(id, value) { $(id).textContent = value; }
+function update() {
+  params = readParams();
+  result = simulate(params);
+  const {start, end, count, g0, freq, pump, area, fluence, sat, tau, reference} = params;
+  const r = result;
+  setText("startVal", fmt(start, 3) + " µJ");
+  setText("endVal", fmt(end, 3) + " µJ");
+  setText("countVal", fmt(count, 0));
+  setText("g0Val", fmt(g0, 0));
+  setText("rampVal", "Ramp: " + signed(100 * (end / start - 1), 1) + " %");
+  setText("mediumSummary", "Eₛₐₜ = " + fmt(sat / 1000, 2) + " mJ · τ = " + fmt(tau, 1) + " µs");
+  setText("pumpNote", pump === "on" ? "Pump power maintains the initial inversion in the absence of a signal." : "Spontaneous relaxation without pumping.");
+  setText("first", fmt(r.output[0], 3) + " µJ");
+  setText("last", fmt(r.output[count - 1], 3) + " µJ");
+  setText("variation", signed(100 * (r.output[count - 1] / r.output[0] - 1)) + " %");
+  const uniformity = 100 * (r.max - r.min) / r.mean;
+  setText("uniformity", fmt(uniformity) + " %");
+  $("uniformCard").classList.toggle("good", uniformity < 1);
+  $("uniformCard").classList.toggle("warning", uniformity >= 1);
+  setText("totalIn", fmt(r.sumIn / 1000) + " mJ");
+  setText("totalOut", fmt(r.sumOut / 1000) + " mJ");
+  setText("stored0", fmt(r.initial / 1000) + " mJ");
+  setText("storedFinal", fmt(r.stored / 1000) + " mJ");
+  setText("finalGain", fmt(r.finalGain));
+  setText("duration", fmt((count - 1) / freq, 1) + " µs");
+  $("refLegend").hidden = !reference;
+  $("energyTip").hidden = true; $("gainTip").hidden = true;
+  drawAll();
+}
+
+// Charts are drawn with native Canvas, without any external library.
+// All pulses are simulated; only the plotting samples are downsampled.
+function chart(canvas, kind, hover = null) {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h || !result) return null;
+  const dpr = window.devicePixelRatio || 1;
+  if (canvas.width !== Math.round(w*dpr) || canvas.height !== Math.round(h*dpr)) {
+    canvas.width = Math.round(w*dpr); canvas.height = Math.round(h*dpr);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,w,h);
+  const left = 54, right = w-15, top = 23, bottom = h-40;
+  const n = params.count;
+  const energy = kind === "energy";
+  const ymax = energy ? Math.max(result.max, params.start, params.end,
+    params.reference ? params.g0*Math.max(params.start,params.end) : 0) * 1.12
+    : Math.max(params.g0, 1) * 1.07;
+  const X = i => left+(right-left)*i/(n-1);
+  const Y = v => bottom-(bottom-top)*v/ymax;
+  ctx.font = "11px system-ui, sans-serif"; ctx.fillStyle = colors.muted;
+  ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.fillText(energy ? "Energy (µJ)" : "Gain",left,12);
+  for (let i=0;i<=4;i++) {
+    const value = ymax*i/4, y = Y(value);
+    ctx.strokeStyle = colors.grid; ctx.lineWidth=1; ctx.beginPath();
+    ctx.moveTo(left,y); ctx.lineTo(right,y); ctx.stroke();
+    ctx.textAlign="right"; ctx.textBaseline="middle";
+    ctx.fillText(fmt(value, ymax < 0.2 ? 3 : 2),left-7,y);
+  }
+  for (let j=0;j<=4;j++) {
+    const i=Math.round((n-1)*j/4), x=X(i);
+    ctx.strokeStyle=colors.grid; ctx.beginPath(); ctx.moveTo(x,top);ctx.lineTo(x,bottom);ctx.stroke();
+    ctx.textAlign=j===0?"left":j===4?"right":"center";ctx.textBaseline="top";
+    ctx.fillText(fmt(i+1,0),x,bottom+7);
+  }
+  ctx.textAlign="center";ctx.fillText("Pulse number",(left+right)/2,h-13);
+  ctx.strokeStyle=colors.axis;ctx.beginPath();ctx.moveTo(left,top);ctx.lineTo(left,bottom);ctx.lineTo(right,bottom);ctx.stroke();
+  function line(getValue,color,width=2.2,dash=[]) {
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineJoin="round";ctx.lineCap="round";
+    ctx.setLineDash(dash);ctx.beginPath();
+    const samples=Math.min(n-1,Math.max(300,Math.round(w*2)));
+    for(let k=0;k<=samples;k++){
+      const i=Math.round(k*(n-1)/samples);
+      if(k===0)ctx.moveTo(X(i),Y(getValue(i)));else ctx.lineTo(X(i),Y(getValue(i)));
+    }
+    ctx.stroke();ctx.setLineDash([]);
+  }
+  if(energy){
+    if(params.reference)line(i=>result.input[i]*params.g0,colors.reference,1.5,[5,4]);
+    line(()=>result.mean,"#176bc270",1.3,[3,4]);
+    line(i=>result.input[i],colors.orange);
+    line(i=>result.output[i],colors.blue,2.7);
+  }else line(i=>result.gain[i],colors.green,2.5);
+  if(hover!==null){
+    const x=X(hover);
+    ctx.strokeStyle="#64748b88";ctx.lineWidth=1;ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,bottom);ctx.stroke();ctx.setLineDash([]);
+    const dot=(v,c)=>{ctx.beginPath();ctx.fillStyle=c;ctx.arc(x,Y(v),4,0,Math.PI*2);ctx.fill();};
+    if(energy){dot(result.input[hover],colors.orange);dot(result.output[hover],colors.blue);}
+    else dot(result.gain[hover],colors.green);
+  }
+  return {left,right,top,bottom,X,Y};
+}
+function drawAll(){chart($("energyCanvas"),"energy");chart($("gainCanvas"),"gain");}
+
+function attachTooltip(canvas,tip,kind){
+  canvas.addEventListener("pointermove",e=>{
+    if(!result)return;
+    const bounds=canvas.getBoundingClientRect(), pos=e.clientX-bounds.left;
+    const g=chart(canvas,kind);if(!g)return;
+    if(pos<g.left||pos>g.right){tip.hidden=true;return;}
+    const idx=Math.round((pos-g.left)/(g.right-g.left)*(params.count-1));
+    chart(canvas,kind,idx);
+    const time=idx/params.freq;
+    tip.innerHTML="<strong>Pulse "+fmt(idx+1,0)+"</strong><br>t = "+fmt(time,2)+" µs<br>"+
+      (kind==="energy"?"Input: "+fmt(result.input[idx],3)+" µJ<br>Amplified: "+fmt(result.output[idx],3)+" µJ":"Gain : "+fmt(result.gain[idx],3));
+    tip.hidden=false;
+    tip.style.left=Math.max(0,Math.min(canvas.clientWidth-tip.offsetWidth,pos+12))+"px";
+    tip.style.top="30px";
+  });
+  canvas.addEventListener("pointerleave",()=>{tip.hidden=true;chart(canvas,kind);});
+}
+function setSegment(id,value){
+  $(id).querySelectorAll("button").forEach(button=>{
+    const active=button.dataset.value===String(value);
+    button.classList.toggle("active",active);button.setAttribute("aria-pressed",String(active));
+  });
+}
+$("frequency").addEventListener("click",e=>{
+  if(e.target.tagName!=="BUTTON")return;
+  frequency=Number(e.target.dataset.value);setSegment("frequency",frequency);update();
+});
+$("pump").addEventListener("click",e=>{
+  if(e.target.tagName!=="BUTTON")return;
+  pump=e.target.dataset.value;setSegment("pump",pump);update();
+});
+["start","end","count","g0","fluence","area","tau","reference"].forEach(id=>{
+  $(id).addEventListener("input",update);
+});
+["fluence","area","tau"].forEach(id=>{
+  $(id).addEventListener("change",()=>{$(id).value=positiveNumber(id,defaults[id]);update();});
+});
+$("flat").addEventListener("click",()=>{$("end").value=$("start").value;update();});
+$("reset").addEventListener("click",()=>{
+  ["start","end","count","g0","fluence","area","tau"].forEach(id=>{$(id).value=defaults[id];});
+  frequency=defaults.freq;pump=defaults.pump;$("reference").checked=defaults.reference;
+  setSegment("frequency",frequency);setSegment("pump",pump);update();
+});
+attachTooltip($("energyCanvas"),$("energyTip"),"energy");
+attachTooltip($("gainCanvas"),$("gainTip"),"gain");
+setSegment("frequency",frequency);setSegment("pump",pump);
+window.addEventListener("resize",drawAll);
+if ("ResizeObserver" in window) {
+  const observer = new ResizeObserver(drawAll);
+  observer.observe($("energyCanvas"));observer.observe($("gainCanvas"));
+}
+update();
+</script>
+</body>
+</html>
